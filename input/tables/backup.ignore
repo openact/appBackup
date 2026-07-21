@@ -1,0 +1,5 @@
+# gitignore-like rules for appBackup
+*.tmp
+*.log
+.git/
+node_modules/

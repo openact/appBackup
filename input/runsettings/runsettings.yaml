@@ -1,0 +1,6 @@
+fileLocations:
+  tableLocations:
+    - tables
+filenames:
+  backupJobs: BackupJobs
+  ignoreRules: backup.ignore
