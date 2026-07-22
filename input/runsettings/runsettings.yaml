@@ -1,6 +1,8 @@
 fileLocations:
   tableLocations:
     - tables
+report: log_detailed.md
+max_diff_mb: 1
 filenames:
   backupJobs: BackupJobs
   ignoreRules: backup.ignore

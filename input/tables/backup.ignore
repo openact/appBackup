@@ -2,4 +2,6 @@
 *.tmp
 *.log
 .git/
+.gitignore
+.log/
 node_modules/

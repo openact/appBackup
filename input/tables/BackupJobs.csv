@@ -1,2 +1,2 @@
-ID,NAME,SOURCE,DESTINATION,IGNORE,REPORT,MAX_DIFF_MB
-1,DEFAULT,C:\Users\P3Ultra\OneDrive\Martin\GoProjects\als\app\appBenchmarking,v6,backup.ignore,,1
+ID,NAME,SOURCE,DESTINATION,IGNORE,OVERFLOW_SIZE_MB,OVERFLOW_DESTINATION
+1,DEFAULT,C:\Users\P3Ultra\OneDrive\Martin\GoProjects\als\app\appBenchmarking,"",backup.ignore,1,overflow

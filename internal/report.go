@@ -2,6 +2,8 @@ package backupchangelog
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -56,10 +58,10 @@ func countChanges(changes []changeEntry) (int, int, int) {
 	return added, modified, removed
 }
 
-func buildReport(srcRoot, currentRoot, reportPath string, changes []changeEntry, maxDiffBytes int64) string {
+func buildReport(now time.Time, srcRoot, currentRoot, reportPath string, changes []changeEntry, maxDiffBytes int64) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Backup changelog\n\n")
-	fmt.Fprintf(&b, "- Time: %s\n", time.Now().Format(time.RFC3339))
+	fmt.Fprintf(&b, "- Time: %s\n", now.Format(time.RFC3339))
 	fmt.Fprintf(&b, "- Source: %s\n", srcRoot)
 	fmt.Fprintf(&b, "- Mirror: %s\n", currentRoot)
 	fmt.Fprintf(&b, "- Report: %s\n\n", reportPath)
@@ -200,4 +202,19 @@ func max(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+func appendChangelog(path, report string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	if info, err := os.Stat(path); err == nil && info.Size() > 0 {
+		b.WriteString("\n---\n\n")
+	}
+	b.WriteString(report)
+	if !strings.HasSuffix(report, "\n") {
+		b.WriteString("\n")
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
 }

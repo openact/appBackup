@@ -22,14 +22,15 @@ func Run(configPath, outputDir, runName string) error {
 	sourceInput := extraction.Source
 	destinationInput := extraction.Destination
 	ignoreInput := extraction.Ignore
-	reportInput := extraction.Report
-	maxDiffMB := extraction.MaxDiffMB
+	overflowInput := extraction.OverflowDestination
+	overflowSizeMB := extraction.OverflowSizeMB
+	maxDiffMB := runCfg.MaxDiffMB
 	if maxDiffMB <= 0 {
 		maxDiffMB = 1
 	}
 
-	if sourceInput == "" || destinationInput == "" {
-		return fmt.Errorf("source and destination are required via BackupJobs.csv or overrides")
+	if sourceInput == "" {
+		return fmt.Errorf("source is required via BackupJobs.csv or overrides")
 	}
 
 	sourceRoot, err := resolvePath(inputDir, sourceInput)
@@ -41,24 +42,42 @@ func Run(configPath, outputDir, runName string) error {
 		outputBase = inputDir
 	}
 
-	destinationRoot, err := resolvePath(outputBase, destinationInput)
-	if err != nil {
-		return err
-	}
-
-	currentRoot := filepath.Join(destinationRoot, "current")
-	reportPath := reportInput
-	if reportPath == "" {
-		reportPath = filepath.Join(destinationRoot, "changelog", time.Now().Format("20060102-150405")+".md")
-	} else {
-		reportPath, err = resolvePath(outputBase, reportPath)
+	destinationRoot := outputBase
+	if strings.TrimSpace(destinationInput) != "" {
+		destinationRoot, err = resolvePath(outputBase, destinationInput)
 		if err != nil {
 			return err
 		}
 	}
 
+	now := time.Now()
+	currentName := filepath.Base(filepath.Clean(sourceRoot))
+	currentRoot := filepath.Join(destinationRoot, currentName)
+	logRoot := filepath.Join(destinationRoot, currentName+".log")
+	reportPath := runCfg.Report
+	if reportPath == "" {
+		reportPath = "log_detailed.md"
+	}
+	reportPath = flatLogPath(logRoot, reportPath)
+	backupInfoPath := filepath.Join(logRoot, "log_brief.csv")
+	runID, err := nextBackupRunID(backupInfoPath)
+	if err != nil {
+		return err
+	}
+	archiveRoot := filepath.Join(logRoot, fmt.Sprintf("%s_%d", now.Format("20060102"), runID))
+	addedRoot := filepath.Join(archiveRoot, "added")
+	deletedRoot := filepath.Join(archiveRoot, "deleted")
+	modifiedRoot := filepath.Join(archiveRoot, "modified")
+
 	tableLocations := resolveTableLocations(inputDir, runCfg)
 	defaultIgnoreRules := strings.TrimSpace(runCfg.Filenames["ignoreRules"])
+	overflowPath := ""
+	if strings.TrimSpace(overflowInput) != "" {
+		overflowPath, err = resolvePath(outputBase, overflowInput)
+		if err != nil {
+			return err
+		}
+	}
 
 	ignorePath := ""
 	if ignoreInput != "" {
@@ -107,24 +126,46 @@ func Run(configPath, outputDir, runName string) error {
 
 	changes := diffTrees(srcFiles, currentFiles)
 	maxDiffBytes := maxDiffMB * 1024 * 1024
-	report := buildReport(sourceRoot, currentRoot, reportPath, changes, maxDiffBytes)
+	report := buildReport(now, sourceRoot, currentRoot, reportPath, changes, maxDiffBytes)
 
 	added, modified, removed := countChanges(changes)
 	fmt.Printf("run: %s\n", extraction.Name)
 	fmt.Printf("source: %s\n", sourceRoot)
-	fmt.Printf("destination: %s\n", destinationRoot)
+	fmt.Printf("destination: %s\n", currentRoot)
 	fmt.Printf("changes: +%d ~%d -%d (total %d)\n", added, modified, removed, len(changes))
 	fmt.Printf("report: %s\n", reportPath)
+	fmt.Printf("backup info: %s\n", backupInfoPath)
+
+	backupActions, err := syncCurrentWithPolicy(sourceRoot, currentRoot, addedRoot, deletedRoot, modifiedRoot, overflowPath, srcFiles, currentFiles, overflowSizeMB)
+	if err != nil {
+		return err
+	}
+	ignoredActions, err := scanIgnoredActions(sourceRoot, matcher, ignoreRel)
+	if err != nil {
+		return err
+	}
+	backupActions = append(ignoredActions, backupActions...)
 
 	if err := os.MkdirAll(filepath.Dir(reportPath), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(reportPath, []byte(report), 0o644); err != nil {
+	if err := appendChangelog(reportPath, report); err != nil {
 		return err
 	}
-	if err := syncCurrent(currentRoot, srcFiles, currentFiles); err != nil {
+	if err := writeBackupInfo(backupInfoPath, runID, now, backupActions); err != nil {
 		return err
 	}
 	fmt.Printf("report saved: %s\n", reportPath)
+	fmt.Printf("backup info saved: %s\n", backupInfoPath)
 	return nil
+}
+
+func flatLogPath(logRoot, p string) string {
+	base := filepath.Base(p)
+	ext := filepath.Ext(base)
+	name := strings.TrimSuffix(base, ext)
+	if name == "" {
+		name = "changelog"
+	}
+	return filepath.Join(logRoot, name+ext)
 }

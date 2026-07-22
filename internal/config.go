@@ -113,7 +113,7 @@ func readBackupJobsCSV(path string) ([]extractionRow, error) {
 		index[strings.ToUpper(strings.TrimSpace(h))] = i
 	}
 
-	need := []string{"ID", "NAME", "SOURCE", "DESTINATION", "IGNORE", "REPORT", "MAX_DIFF_MB"}
+	need := []string{"ID", "NAME", "SOURCE", "DESTINATION"}
 	for _, key := range need {
 		if _, ok := index[key]; !ok {
 			return nil, fmt.Errorf("missing required column %q in %s", key, path)
@@ -133,19 +133,19 @@ func readBackupJobsCSV(path string) ([]extractionRow, error) {
 			continue
 		}
 		row := extractionRow{
-			ID:          getCSVValue(rec, index, "ID"),
-			Name:        getCSVValue(rec, index, "NAME"),
-			Source:      getCSVValue(rec, index, "SOURCE"),
-			Destination: getCSVValue(rec, index, "DESTINATION"),
-			Ignore:      getCSVValue(rec, index, "IGNORE"),
-			Report:      getCSVValue(rec, index, "REPORT"),
+			ID:                  getCSVValue(rec, index, "ID"),
+			Name:                getCSVValue(rec, index, "NAME"),
+			Source:              getCSVValue(rec, index, "SOURCE"),
+			Destination:         getCSVValue(rec, index, "DESTINATION"),
+			Ignore:              getCSVValue(rec, index, "IGNORE"),
+			OverflowDestination: getCSVValue(rec, index, "OVERFLOW_DESTINATION"),
 		}
-		if v := strings.TrimSpace(getCSVValue(rec, index, "MAX_DIFF_MB")); v != "" {
+		if v := strings.TrimSpace(getCSVValue(rec, index, "OVERFLOW_SIZE_MB")); v != "" {
 			mb, err := strconv.ParseInt(v, 10, 64)
 			if err != nil {
-				return nil, fmt.Errorf("parse MAX_DIFF_MB %q: %w", v, err)
+				return nil, fmt.Errorf("parse OVERFLOW_SIZE_MB %q: %w", v, err)
 			}
-			row.MaxDiffMB = mb
+			row.OverflowSizeMB = mb
 		}
 		if strings.TrimSpace(row.Name) == "" {
 			row.Name = row.ID
